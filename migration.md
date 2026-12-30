@@ -5,11 +5,6 @@ middle of a task.
 
 ## Before
 
-- [ ] Close the gaps between the old agent skill and `kit/skill/SKILL.md`. The kit skill does not yet say:
-  - [ ] follow team skills and each repository's `CLAUDE.md`
-  - [ ] no AI attribution on commits, pull requests or comments
-  - [ ] leave the ticket system and tracker to the orchestrator
-  - [ ] when to poll, and the quiet hours
 - [ ] This repository is on GitHub, and the orchestrator can read it.
 - [ ] Every instruction in the shared doc has been acted on or has expired.
 
@@ -32,6 +27,10 @@ cp policy.md checks.md references.md "$STATE/rules/"
 - [ ] `checks.md`: read `agents/` instead of the shared doc. Update ticket files and run `bin/dashboard` instead of
       editing the tracker sheet.
 - [ ] `references.md`: remove the "Shared doc" and "Tracker" sections.
+- [ ] `policy.md`: rename "Standing rules" to "Team rules", the section agents read. Keep in it what agents must do:
+      follow `tussell-powers` and `my-coding-agent-skills`, and no AI attribution on commits, pull requests or comments.
+- [ ] `checks.md`: keep the quiet hours. Agents that poll use them. Your agents polled at 7 and 37 minutes past the
+      hour; say so to each agent if you want that again.
 - [ ] `policy.md`: replace "Read the shared doc (`sinceRev` ...)" and "Log every production write in the shared doc".
       Rename agents in "Agent authority" to the new form, for example `harvester-7e9ad3`.
 - [ ] Publish:

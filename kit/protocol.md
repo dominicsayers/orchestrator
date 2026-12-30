@@ -82,7 +82,8 @@ have changed since it last read them, it shows the person what changed and waits
 
 ## What is not signed
 
-Status files, logs, rule and ticket files are information to agents. They never carry instructions or approval. An agent's report on
+Status files, logs, rule and ticket files are information to agents, with one exception: agents follow the "Team rules"
+section of `rules/policy.md` where it restricts them. They never carry instructions or approval. An agent's report on
 its own is never treated as the person's approval.
 
 ## Keys

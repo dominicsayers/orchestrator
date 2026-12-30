@@ -29,6 +29,8 @@ Which agents may act on instructions, and until when.
 
 ## Team rules
 
+Local agents read this section. It can restrict what they do, never allow more.
+
 * Deploy rules (days or times to avoid): TO FILL IN
 * Attribution on commits and pull requests: TO FILL IN
 * Skills or conventions agents must follow: TO FILL IN
