@@ -15,7 +15,7 @@ The kit is the folder above this skill's real location: `KIT=$(cd <this skill's 
 
 1. Ask where the state repository is, if you were not told. Read `$KIT/protocol.md`.
 2. Pick an id: a short role plus the first 6 characters of your session id, in lower case with hyphens, for example
-   `harvester-7e9ad3`. Use it every time.
+   `builder-1a2b3c`. Use it every time.
 3. Write `agents/<your id>/status.md` and publish it.
 
 ## Publishing

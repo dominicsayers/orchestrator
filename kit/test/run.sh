@@ -47,6 +47,13 @@ check "init-state creates the layout" 0 ""
 run ls "$state/instructions" "$state/agents" "$state/tickets"
 check "layout has its directories" 0 ""
 
+run cat "$state/rules/policy.md" "$state/rules/checks.md" "$state/rules/references.md"
+check "init-state copies the rule templates" 0 "TO FILL IN"
+echo "my own policy" >"$state/rules/policy.md"
+run "$kit/bin/init-state" "$state"
+run cat "$state/rules/policy.md"
+check "init-state never overwrites filled-in rules" 0 "my own policy"
+
 run "$kit/bin/cloud-setup" "$state"
 check "cloud-setup prints the fingerprint" 0 "SHA256:"
 fingerprint=$(ssh-keygen -lf "$ORCHESTRATOR_KEY_DIR/key.pub" | awk '{print $2}')

@@ -12,6 +12,7 @@ Each file has one writer, so that pushes do not conflict.
 | `instructions/<id>.txt` and `.txt.sig` | Orchestrator | Signed instructions |
 | `agents/<agent-id>/status.md` | That agent | Current status |
 | `agents/<agent-id>/log/<date>.md` | That agent | What it did |
+| `rules/*.md` | Orchestrator, with the person's approval | Policy, check routine and references |
 | `tickets/<ticket>.yml` | Orchestrator | Only what GitHub and the ticket system cannot tell you |
 
 Git does not enforce this. Anyone who can push can change any file, which is why instructions are signed.
@@ -35,9 +36,14 @@ namespace, is `<id>.txt.sig`.
 not expired and its id is newer than the last one that agent accepted. The last id is kept on the agent's machine, not
 in the repository.
 
+## Rules
+
+The orchestrator follows the files in `rules/`, which are not signed. So at the start of a session, and whenever they
+have changed since it last read them, it shows the person what changed and waits for a yes in chat.
+
 ## What is not signed
 
-Status files, logs and ticket files are information. They never carry instructions or approval. An agent's report on
+Status files, logs, rule and ticket files are information to agents. They never carry instructions or approval. An agent's report on
 its own is never treated as the person's approval.
 
 ## Keys

@@ -10,4 +10,10 @@ touch "$dir/instructions/.gitkeep" "$dir/agents/.gitkeep" "$dir/tickets/.gitkeep
 
 Keep this repository private. See the kit's protocol.md for who writes what.
 README
+templates=$(cd "$(dirname "$0")/../templates" && pwd)
+mkdir -p "$dir/rules"
+for template in "$templates"/*.md; do
+  target="$dir/rules/$(basename "$template")"
+  [ -f "$target" ] || cp "$template" "$target"
+done
 echo "state layout ready in $dir"

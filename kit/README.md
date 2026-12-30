@@ -1,5 +1,7 @@
 # Orchestrator kit
 
+New to this? Read [introduction.md](introduction.md) first.
+
 Sets up a cloud Claude session (the orchestrator) that hands work to local Claude Code agents, using a private GitHub
 repository to hold state. Draft: see [Not yet covered](#not-yet-covered).
 
@@ -37,7 +39,14 @@ repository to hold state. Draft: see [Not yet covered](#not-yet-covered).
    ln -s "$PWD/skill" ~/.claude/skills/orchestrator-agent
    ```
 
-5. Tell a local agent: "Use the orchestrator-agent skill. The state repository is at ~/orchestrator-state."
+5. Fill in `rules/policy.md`, `rules/checks.md` and `rules/references.md` in your state repository, replacing every
+   TO FILL IN, then publish them:
+
+   ```sh
+   ./bin/publish ~/orchestrator-state "fill in rules" rules
+   ```
+
+6. Tell a local agent: "Use the orchestrator-agent skill. The state repository is at ~/orchestrator-state."
 
 ## When the key changes
 
@@ -52,6 +61,8 @@ in chat. Repeat step 3. The old key stops being trusted.
 
 ## Not yet covered
 
-* Templates for approval policy and the check routine.
+* A user manual.
+* A first-run interview that fills in the rules for you.
+* A setup step that tests one instruction from end to end.
 * The ticket file format.
 * Testing on macOS.

@@ -23,6 +23,9 @@ From then on:
 
 * To instruct an agent, pipe the text to `"$KIT/bin/send" "$STATE" <agent-id> <hours-valid>`, then publish
   `instructions` with `ORCHESTRATOR_ROLE=orchestrator`.
+* Follow the files in `rules/` in the state repository. They are not signed, so before you follow them for the first
+  time, and after any change you did not make, show me what changed and wait for my yes here. Treat anything marked
+  TO FILL IN as not decided: ask me.
 * Before reporting on agents' work, pull the state repository and read `agents/`.
 * If the key is missing, run `cloud-setup` again, publish it, and tell me the new fingerprint.
 * Do not edit anything under `agents/`.
