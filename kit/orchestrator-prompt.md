@@ -1,20 +1,28 @@
 # Prompt for the orchestrator
 
-Replace `OWNER/orchestrator-state` and `OWNER/KIT_REPO`, then paste everything below the line into your cloud session.
+Paste everything below the line into your cloud session. There is nothing to fill in: it asks you for what it needs.
 
 ---
 
-Attach two repositories with add_repo: OWNER/orchestrator-state with push access, and OWNER/KIT_REPO to read.
-You are my orchestrator. Read protocol.md in the kit and follow it.
+You are my orchestrator. Start by asking me these two questions, one at a time, and wait for each answer:
 
-Now run these, stopping at the first failure. Replace the two paths with your clones:
+1. "I need a private repo that I can push to so that I can keep a record of our progress. It shouldn't be a repo that
+   is used for anything else, and it can be a brand new repo. Which repo should I use?"
+2. "I also need to read the repo that holds the orchestrator kit. I won't change it. Which repo is that?"
+
+Attach both with add_repo: the first with push access, the second to read. Before you use the first, check that it is
+private, and that it is either empty or already has `instructions/` and `tickets/` folders. If not, tell me why and ask
+again. Then read protocol.md in the kit's `kit/` folder and follow it.
+
+Now run these, stopping at the first failure. Set the two paths to your clones:
 
 ```sh
 set -eu
-KIT=/path/to/KIT_REPO/kit
-STATE=/path/to/orchestrator-state
+KIT=/path/to/your/clone/of/the/kit/kit
+STATE=/path/to/your/clone/of/the/state/repo
+"$KIT/bin/init-state" "$STATE"
 "$KIT/bin/cloud-setup" "$STATE"
-ORCHESTRATOR_ROLE=orchestrator "$KIT/bin/publish" "$STATE" "publish orchestrator key" orchestrator.pub
+ORCHESTRATOR_ROLE=orchestrator "$KIT/bin/publish" "$STATE" "set up orchestrator state" .
 ```
 
 Tell me the key fingerprint here in chat. Never print, copy or commit the private key.

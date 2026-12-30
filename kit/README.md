@@ -13,17 +13,19 @@ repository to hold state. Draft: see [Not yet covered](#not-yet-covered).
 
 ## Set up
 
-1. Create your private state repository. Run this from the kit's folder, replacing `OWNER`:
+1. Create your private state repository. Run this from the kit's folder, putting your GitHub name or organisation in
+   the first line:
 
    ```sh
-   gh repo create OWNER/orchestrator-state --private
-   git clone https://github.com/OWNER/orchestrator-state.git ~/orchestrator-state
+   OWNER=your-github-name
+   gh repo create "$OWNER/orchestrator-state" --private
+   git clone "https://github.com/$OWNER/orchestrator-state.git" ~/orchestrator-state
    ./bin/init-state ~/orchestrator-state
    ./bin/publish ~/orchestrator-state "start state" .
    ```
 
-2. Paste [orchestrator-prompt.md](orchestrator-prompt.md) into your cloud session, with your repository names filled
-   in. It replies with a key fingerprint.
+2. Paste [orchestrator-prompt.md](orchestrator-prompt.md) into your cloud session. It asks which repositories to use:
+   give it your state repository and this kit's repository. It replies with a key fingerprint.
 
 3. Trust that key. Use the fingerprint shown in the chat, never one read from the state repository:
 

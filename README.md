@@ -7,6 +7,7 @@ The orchestrator reads this repo at the start of a session and keeps it up to da
 * [checks.md](checks.md): the daily check routine
 * [signed-instructions.md](signed-instructions.md): how instructions to local agents are written and signed
 * [references.md](references.md): ids, lists, channels and links the routine uses
+* [kit/](kit/README.md): the version another person can set up, and [migration.md](migration.md) for moving to it
 
 Local agents follow the `orchestrated-agent` skill in
 [my-coding-agent-skills](https://github.com/dominicsayers/my-coding-agent-skills), not this repo.
