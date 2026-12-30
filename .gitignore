@@ -1,1 +1,7 @@
 tmp/
+
+# Never commit a private key, a secrets file or local working data
+*.pem
+!keys/orchestrator.pub.pem
+.env*
+work/
