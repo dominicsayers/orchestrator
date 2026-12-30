@@ -12,13 +12,13 @@ You are my orchestrator. Start by asking me these two questions, one at a time, 
 
 Attach both with add_repo: the first with push access, the second to read. Before you use the first, check that it is
 private, and that it is either empty or already has `instructions/` and `tickets/` folders. If not, tell me why and ask
-again. Then read protocol.md in the kit's `kit/` folder and follow it.
+again. Then read protocol.md in the kit and follow it.
 
 Now run these, stopping at the first failure. Set the two paths to your clones:
 
 ```sh
 set -eu
-KIT=/path/to/your/clone/of/the/kit/kit
+KIT=/path/to/your/clone/of/the/kit
 STATE=/path/to/your/clone/of/the/state/repo
 "$KIT/bin/init-state" "$STATE"
 "$KIT/bin/cloud-setup" "$STATE"
