@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Usage: send STATE_DIR TO HOURS_VALID < instruction-text  (run by the orchestrator; needs GNU date)
+# Writes instructions/<id>.txt and its signature. Publish them afterwards.
+set -euo pipefail
+usage="usage: send STATE_DIR TO HOURS_VALID < instruction-text"
+state=${1:?$usage}
+to=${2:?$usage}
+hours=${3:?$usage}
+key_dir=${ORCHESTRATOR_KEY_DIR:-$HOME/.orchestrator}
+
+today=$(date -u +%Y-%m-%d)
+number=1
+while [ -e "$state/instructions/$today-$(printf %03d "$number").txt" ]; do
+  number=$((number + 1))
+done
+id="$today-$(printf %03d "$number")"
+file="$state/instructions/$id.txt"
+
+{
+  printf 'SIGNED INSTRUCTION\nid: %s\n' "$id"
+  printf 'issued: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  printf 'expires: %s\n' "$(date -u -d "+$hours hours" +%Y-%m-%dT%H:%M:%SZ)"
+  printf 'to: %s\n---\n' "$to"
+  cat
+} >"$file"
+ssh-keygen -q -Y sign -f "$key_dir/key" -n orchestrator "$file" 2>/dev/null
+echo "$file"

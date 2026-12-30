@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Usage: publish STATE_DIR MESSAGE PATH...  -> commits those paths and pushes them.
+# The orchestrator sets ORCHESTRATOR_ROLE=orchestrator so its commits carry its own identity.
+set -euo pipefail
+usage="usage: publish STATE_DIR MESSAGE PATH..."
+state=${1:?$usage}
+message=${2:?$usage}
+shift 2
+[ "$#" -gt 0 ] || { echo "$usage" >&2; exit 2; }
+
+if [ "${ORCHESTRATOR_ROLE:-}" = orchestrator ]; then
+  export GIT_AUTHOR_NAME=orchestrator GIT_AUTHOR_EMAIL=orchestrator@example.invalid
+  export GIT_COMMITTER_NAME=orchestrator GIT_COMMITTER_EMAIL=orchestrator@example.invalid
+fi
+
+cd "$state"
+git add -- "$@"
+if git diff --cached --quiet; then
+  echo "nothing new to commit"
+else
+  git commit -q -m "$message"
+fi
+if git ls-remote --exit-code --heads origin main >/dev/null 2>&1; then
+  git pull -q --rebase --autostash origin main
+fi
+git push -q origin HEAD:main

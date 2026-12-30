@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Usage: trust PUBKEY_FILE FINGERPRINT  (run by a person, never by an agent)
+# FINGERPRINT must come from the orchestrator's chat, not from the state repo.
+# Replaces any key trusted before.
+set -euo pipefail
+pubkey=${1:?usage: trust PUBKEY_FILE FINGERPRINT}
+expected=${2:?usage: trust PUBKEY_FILE FINGERPRINT}
+config=${ORCHESTRATOR_CONFIG:-$HOME/.config/orchestrator}
+
+fail() {
+  echo "FAIL: $1" >&2
+  exit 1
+}
+
+[ "$(grep -c . "$pubkey")" = 1 ] || fail "$pubkey must hold exactly one public key"
+read -r type blob _ <"$pubkey"
+actual=$(printf '%s %s\n' "$type" "$blob" | ssh-keygen -lf - | awk '{print $2}')
+[ "$actual" = "$expected" ] || fail "fingerprint $actual does not match $expected"
+
+mkdir -p "$config"
+printf 'orchestrator namespaces="orchestrator" %s %s\n' "$type" "$blob" >"$config/allowed_signers"
+echo "trusted $actual"

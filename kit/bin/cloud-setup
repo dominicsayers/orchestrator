@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Usage: cloud-setup STATE_DIR  (run by the orchestrator in its cloud session)
+# Makes a signing key if there is none, writes the public key to the state repo and prints the fingerprint.
+set -euo pipefail
+state=${1:?usage: cloud-setup STATE_DIR}
+key_dir=${ORCHESTRATOR_KEY_DIR:-$HOME/.orchestrator}
+
+if ! command -v ssh-keygen >/dev/null; then
+  apt-get update
+  apt-get install -y openssh-client
+fi
+
+mkdir -p "$key_dir"
+chmod 700 "$key_dir"
+[ -f "$key_dir/key" ] || ssh-keygen -q -t ed25519 -N '' -C orchestrator -f "$key_dir/key"
+cp "$key_dir/key.pub" "$state/orchestrator.pub"
+echo "Fingerprint (give this to the person, in chat):"
+ssh-keygen -lf "$key_dir/key.pub"
