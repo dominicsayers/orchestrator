@@ -151,6 +151,9 @@ run "$kit/bin/publish" "$state" "offline" tickets
 run git -C "$tmp/remote.git" log -1 --format=%s
 check "running publish again pushes the waiting commit" 0 "offline"
 
+run python3 "$kit/test/dashboard_test.py"
+check "dashboard tests" 0 "OK"
+
 echo
 [ "$failures" = 0 ] && echo "all passed" || echo "$failures failed"
 exit "$((failures > 0))"

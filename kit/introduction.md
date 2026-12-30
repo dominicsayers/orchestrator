@@ -46,6 +46,11 @@ does.
 4. The agent does the work and records what it did.
 5. At its next check the orchestrator tells you what is ready and what needs you.
 
+## Seeing where things are
+
+The state repository has a `dashboard.md` page: what needs you, then code changes, data tasks (for example a backfill
+taken through dry run, checks and production) and finished work.
+
 ## What it does not do
 
 * Wake your agents: an agent sees an instruction when it next looks.

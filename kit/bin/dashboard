@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Usage: dashboard STATE_DIR  -> writes STATE_DIR/dashboard.md from STATE_DIR/tickets/*.ticket."""
+
+import pathlib
+import sys
+
+CODE_STAGES = (
+    ("in_sprint", "Start agent"),
+    ("agent_started", "Push commits"),
+    ("pushed", "Open PR"),
+    ("pr_open", "Get review"),
+    ("reviewed", "Deploy to staging"),
+    ("on_staging", "Update ticket"),
+    ("ticket_updated", "Prepare QA steps"),
+    ("qa_prepared", "Run automated QA"),
+    ("qa_complete", "Review the QA notes"),
+    ("qa_passed", "Approve the merge"),
+    ("merged", "Release to production"),
+    ("in_production", "Done"),
+)
+DATA_STAGES = (
+    ("staging_dry_run", "Staging confirmed run"),
+    ("staging_confirmed", "Staging checks"),
+    ("staging_checks", "Production dry run"),
+    ("production_dry_run", "Production confirmed run"),
+    ("production_confirmed", "Production checks"),
+    ("production_checks", "Post counts on the ticket"),
+    ("counts_posted", "Done"),
+)
+FIRST_STEP = {"code": "Bring into sprint", "data": "Staging dry run"}
+STAGES = {"code": CODE_STAGES, "data": DATA_STAGES}
+FOR_THE_PERSON = {
+    "Approve the merge",
+    "Review the QA notes",
+    "Release to production",
+    "Approve the production run",
+}
+COMMON = {"type", "title", "url", "agent", "notes", "needs_you", "blocked", "skip"}
+FIELDS = {
+    "code": COMMON | {stage for stage, _ in CODE_STAGES} | {"review_comments", "pr", "repo"},
+    "data": COMMON | {stage for stage, _ in DATA_STAGES} | {"app", "task", "waits_on", "production_approved"},
+}
+
+
+def read_ticket(path):
+    fields = {"name": path.stem}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        key, separator, value = line.partition(":")
+        if not separator:
+            raise ValueError(f"line {number} is not 'field: value'")
+        fields[key.strip()] = value.strip()
+
+    kind = fields.get("type")
+    if kind not in STAGES:
+        raise ValueError("type must be code or data")
+    unknown = sorted(set(fields) - FIELDS[kind] - {"name"})
+    if unknown:
+        raise ValueError("unknown field: " + ", ".join(unknown))
+    fields["skip"] = {stage.strip() for stage in fields.get("skip", "").split(",") if stage.strip()}
+    not_stages = sorted(fields["skip"] - {stage for stage, _ in STAGES[kind]})
+    if not_stages:
+        raise ValueError("cannot skip: " + ", ".join(not_stages))
+    return fields
+
+
+def next_step(ticket):
+    kind = ticket["type"]
+    stages = STAGES[kind]
+    reached = [index for index, (stage, _) in enumerate(stages) if ticket.get(stage)]
+    furthest = max(reached, default=-1)
+    if kind == "code" and not ticket.get("in_sprint"):
+        return FIRST_STEP[kind]
+    if furthest >= 0 and stages[furthest][0] in ("merged", "in_production", "counts_posted"):
+        return stages[furthest][1]
+    if ticket.get("review_comments", "").lower() not in ("", "none"):
+        return "Address review comments"
+
+    following = furthest + 1
+    while following < len(stages) and stages[following][0] in ticket["skip"]:
+        following += 1
+    step = stages[following - 1][1] if following else FIRST_STEP[kind]
+    if step == "Production confirmed run" and not ticket.get("production_approved"):
+        return "Approve the production run"
+    return step
+
+
+def cell(text):
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace("|", "\\|")
+
+
+def link(label, url):
+    return f"[{cell(label)}]({url})" if url else cell(label)
+
+
+def progress(ticket):
+    marks = []
+    for stage, _ in STAGES[ticket["type"]]:
+        marks.append("✅" if ticket.get(stage) else "➖" if stage in ticket["skip"] else "⬜")
+    return "".join(marks)
+
+
+def pull_request(ticket):
+    url = ticket.get("pr", "")
+    return link("#" + url.rstrip("/").rsplit("/", 1)[-1], url) if url else ""
+
+
+def step_text(ticket):
+    if ticket.get("blocked"):
+        return cell("Blocked: " + ticket["blocked"])
+    return next_step(ticket)
+
+
+def notes(ticket):
+    counts = "; ".join(f"{stage.replace('_', ' ')}: {ticket[stage]}"
+                       for stage, _ in DATA_STAGES
+                       if ticket["type"] == "data" and ticket.get(stage, "").lower() not in ("", "yes", "done"))
+    return cell(" ".join(part for part in (ticket.get("notes", ""), counts) if part))
+
+
+def table(headings, rows):
+    lines = ["| " + " | ".join(headings) + " |", "|" + " --- |" * len(headings)]
+    lines += ["|" + "".join(f" {value} |" if value else " |" for value in row) for row in rows]
+    return lines
+
+
+def render(tickets, mistakes):
+    def name(ticket):
+        return link(ticket["name"], ticket.get("url"))
+
+    def title(ticket):
+        return cell(ticket.get("title", ""))
+
+    done = [t for t in tickets if next_step(t) == "Done"]
+    open_tickets = [t for t in tickets if t not in done]
+    needs = [t for t in open_tickets if t.get("needs_you") or next_step(t) in FOR_THE_PERSON]
+    code = [t for t in open_tickets if t["type"] == "code" and t.get("in_sprint")]
+    data = [t for t in open_tickets if t["type"] == "data"]
+    waiting = [t for t in open_tickets if t["type"] == "code" and not t.get("in_sprint")]
+
+    lines = ["<!-- markdownlint-disable-file MD033 -->", "", "# Dashboard", "",
+             "Built from `tickets/`. Do not edit: tell the orchestrator what has changed."]
+    if mistakes:
+        lines += ["", "## Files with mistakes", ""]
+        lines += [f"* `{path}`: {cell(problem)}" for path, problem in mistakes]
+    if not tickets:
+        lines += ["", "No tickets yet."]
+    if needs:
+        lines += ["", "## Needs you", ""]
+        lines += table(["Ticket", "Title", "What", "PR"],
+                       [[name(t), title(t), cell(t.get("needs_you", "")) or next_step(t), pull_request(t)]
+                        for t in needs])
+    if code:
+        lines += ["", "## Code changes", "",
+                  "Stages: " + ", ".join(stage.replace("_", " ") for stage, _ in CODE_STAGES) + ".", ""]
+        lines += table(["Ticket", "Title", "Next step", "Progress", "PR", "Agent", "Notes"],
+                       [[name(t), title(t), step_text(t), progress(t), pull_request(t),
+                         cell(t.get("agent", "")), notes(t)] for t in code])
+    if data:
+        lines += ["", "## Data tasks", "",
+                  "Stages: " + ", ".join(stage.replace("_", " ") for stage, _ in DATA_STAGES) + ".", ""]
+        lines += table(["Ticket", "Title", "Next step", "Progress", "App", "Task", "Waits on", "Notes"],
+                       [[name(t), title(t), step_text(t), progress(t), cell(t.get("app", "")),
+                         cell(t.get("task", "")), cell(t.get("waits_on", "")), notes(t)] for t in data])
+    if waiting:
+        lines += ["", "## Not started", ""]
+        lines += table(["Ticket", "Title", "Next step", "Notes"],
+                       [[name(t), title(t), step_text(t), notes(t)] for t in waiting])
+    if done:
+        lines += ["", "## Done", "", "<details>", f"<summary>{len(done)} finished</summary>", ""]
+        lines += table(["Ticket", "Title", "PR", "Notes"],
+                       [[name(t), title(t), pull_request(t), notes(t)] for t in done])
+        lines += ["", "</details>"]
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: dashboard STATE_DIR")
+    state = pathlib.Path(sys.argv[1])
+    tickets, mistakes = [], []
+    for path in sorted((state / "tickets").glob("*.ticket")):
+        try:
+            tickets.append(read_ticket(path))
+        except (ValueError, UnicodeDecodeError) as problem:
+            mistakes.append((path.name, str(problem)))
+    (state / "dashboard.md").write_text(render(tickets, mistakes), encoding="utf-8")
+    if mistakes:
+        sys.exit("\n".join(f"{path}: {problem}" for path, problem in mistakes))
+
+
+if __name__ == "__main__":
+    main()

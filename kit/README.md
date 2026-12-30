@@ -8,7 +8,7 @@ repository to hold state. Draft: see [Not yet covered](#not-yet-covered).
 ## You need
 
 * Your GitHub account linked to your Claude account.
-* Locally: Git, OpenSSH 8.2 or later and the `gh` CLI.
+* Locally: Git, OpenSSH 8.2 or later, Python 3 and the `gh` CLI.
 * This kit in a GitHub repository that your orchestrator can read.
 
 ## Set up
@@ -48,6 +48,11 @@ repository to hold state. Draft: see [Not yet covered](#not-yet-covered).
 
 6. Tell a local agent: "Use the orchestrator-agent skill. The state repository is at ~/orchestrator-state."
 
+## Seeing progress
+
+Open `dashboard.md` in your state repository on GitHub. It lists what needs you first, then code changes, data tasks
+and finished work. It is rebuilt from `tickets/`, so tell the orchestrator about changes instead of editing it.
+
 ## When the key changes
 
 A rebuilt cloud workspace loses the private key. The orchestrator then makes a new one and gives you its fingerprint
@@ -64,5 +69,4 @@ in chat. Repeat step 3. The old key stops being trusted.
 * A user manual.
 * A first-run interview that fills in the rules for you.
 * A setup step that tests one instruction from end to end.
-* The ticket file format.
 * Testing on macOS.

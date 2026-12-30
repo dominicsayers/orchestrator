@@ -13,9 +13,48 @@ Each file has one writer, so that pushes do not conflict.
 | `agents/<agent-id>/status.md` | That agent | Current status |
 | `agents/<agent-id>/log/<date>.md` | That agent | What it did |
 | `rules/*.md` | Orchestrator, with the person's approval | Policy, check routine and references |
-| `tickets/<ticket>.yml` | Orchestrator | Only what GitHub and the ticket system cannot tell you |
+| `tickets/<name>.ticket` | Orchestrator | Progress of one piece of work |
+| `dashboard.md` | Orchestrator, with `bin/dashboard` | A view of the ticket files for the person |
 
 Git does not enforce this. Anyone who can push can change any file, which is why instructions are signed.
+
+## Ticket files
+
+One file per piece of work, named after the ticket, with a suffix if one ticket has several, for example
+`ABC-12.ticket` and `ABC-12-backfill.ticket`. Each line is `field: value`. Lines starting with `#` are ignored.
+
+```text
+type: data
+title: Backfill the new column
+url: https://tickets.example/ABC-12
+app: api
+task: rake backfill:new_column
+waits_on: the release that adds the column
+staging_dry_run: 1,204 rows
+staging_confirmed: 1,204 updated
+```
+
+A stage is done when its field has a value. For a data task the value is where the counts go. The next step follows the
+furthest stage that is done.
+
+| Fields | For |
+| --- | --- |
+| `type` (`code` or `data`), `title` | All, required `type` |
+| `url`, `agent`, `notes` | All, optional |
+| `needs_you` | A question for the person; lists the work under "Needs you" |
+| `blocked` | Why it cannot move; replaces the next step |
+| `skip` | Stages that do not apply, separated by commas |
+| `pr`, `repo`, `review_comments` | Code (`review_comments` is empty or `none` when there are none open) |
+| `app`, `task`, `waits_on`, `production_approved` | Data |
+
+Code stages, in order: `in_sprint`, `agent_started`, `pushed`, `pr_open`, `reviewed`, `on_staging`, `ticket_updated`,
+`qa_prepared`, `qa_complete`, `qa_passed`, `merged`, `in_production`.
+
+Data stages, in order: `staging_dry_run`, `staging_confirmed`, `staging_checks`, `production_dry_run`,
+`production_confirmed`, `production_checks`, `counts_posted`.
+
+A data task stops for the person before `production_confirmed` until `production_approved` is filled in. That field is
+a record for the dashboard. It is not approval: an agent still needs a signed instruction.
 
 ## Instructions
 

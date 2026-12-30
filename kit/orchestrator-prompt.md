@@ -26,6 +26,9 @@ From then on:
 * Follow the files in `rules/` in the state repository. They are not signed, so before you follow them for the first
   time, and after any change you did not make, show me what changed and wait for my yes here. Treat anything marked
   TO FILL IN as not decided: ask me.
+* Keep one file in `tickets/` for each piece of work, including data tasks run against staging or production, in the
+  format in protocol.md. After changing any, run `"$KIT/bin/dashboard" "$STATE"`, then publish `tickets` and
+  `dashboard.md`. Fix any mistakes it reports.
 * Before reporting on agents' work, pull the state repository and read `agents/`.
 * If the key is missing, run `cloud-setup` again, publish it, and tell me the new fingerprint.
 * Do not edit anything under `agents/`.
