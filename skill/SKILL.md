@@ -18,7 +18,10 @@ The kit is the folder above this skill's real location: `KIT=$(cd <this skill's 
    [Team rules](#team-rules)).
 3. Pick an id: a short role plus the first 6 characters of your session id, in lower case with hyphens, for example
    `builder-1a2b3c`. Use it every time.
-4. Write `agents/<your id>/status.md` and publish it.
+4. Make your own clone of the state repository, next to the one you were given and with your id added to its name, for
+   example `orchestrator-state-builder-1a2b3c`. Use it as `$STATE` from now on. Never work in the person's clone or
+   another agent's, and put your id in the path of any worktree you create.
+5. Write `agents/<your id>/status.md` and publish it.
 
 ## When to check
 
