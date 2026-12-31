@@ -50,7 +50,7 @@ The phases are:
 | Data | Production | Dry run, confirmed, checks |
 | Data | Report | Counts posted |
 
-A stage is done (filled), next (ringed), to do (hollow) or skipped (dashed). Shape carries the meaning as well as
+A stage is done (filled green, with a tick), next (outlined, with a halo and a highlighted label), to do (hollow) or skipped (dashed). Shape carries the meaning as well as
 colour. Blocked work and open review comments mark the card with a warning. The page follows the system's light or dark
 setting and needs no network.
 

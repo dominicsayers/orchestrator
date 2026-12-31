@@ -64,9 +64,9 @@ PHASES = {
 STATE_WORDS = {"done": "done", "next": "next", "todo": "to do", "skip": "skipped"}
 STYLE = """
 :root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--text:#1d2330;--muted:#667085;--line:#d0d5dd;
---accent:#1f6feb;--warn:#b54708}
+--accent:#1f6feb;--done:#1a7f37;--warn:#b54708}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1217;--card:#181c23;--text:#e6e9ef;--muted:#98a2b3;
---line:#3a414d;--accent:#58a6ff;--warn:#f79009}}
+--line:#3a414d;--accent:#58a6ff;--done:#3fb950;--warn:#f79009}}
 body{margin:0 auto;max-width:68rem;padding:1rem;background:var(--bg);color:var(--text);
 font:15px/1.45 system-ui,sans-serif}
 a{color:var(--accent)}h1{margin:0}h2{margin:2rem 0 .5rem;font-size:1.15rem}h3{margin:0;font-size:1rem;font-weight:500}
@@ -76,19 +76,26 @@ a{color:var(--accent)}h1{margin:0}h2{margin:2rem 0 .5rem;font-size:1.15rem}h3{ma
 .card.warn{border-left:6px solid var(--warn)}
 .next{margin:.25rem 0 .6rem;font-weight:700}.warn .next{color:var(--warn)}
 .bar{display:flex;flex-wrap:wrap;gap:.6rem}
-.phase{border-top:3px solid var(--line);padding-top:.2rem}.phase.done{border-color:var(--accent)}
+.phase{border-top:3px solid var(--line);padding-top:.2rem}.phase.done{border-color:var(--done)}
 .phase-name{font-size:.7rem;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .phase ol{display:flex;margin:.3rem 0 0;padding:0;list-style:none}
 .phase li{position:relative;width:4.6rem;text-align:center;font-size:.72rem;color:var(--muted)}
 .phase li+li::before{content:"";position:absolute;top:7px;right:calc(50% + 9px);width:calc(100% - 18px);
 border-top:2px solid var(--line)}
-.dot{display:block;box-sizing:border-box;width:16px;height:16px;margin:0 auto .2rem;border-radius:50%;
+.dot{position:relative;display:block;box-sizing:border-box;width:16px;height:16px;margin:0 auto .2rem;border-radius:50%;
 border:2px solid var(--line)}
-li[data-state=done] .dot{background:var(--accent);border-color:var(--accent)}
-li[data-state=next] .dot{border:5px solid var(--accent)}
+li[data-state=done] .dot{background:var(--done);border-color:var(--done)}
+li[data-state=done] .dot::after{content:"";position:absolute;left:3px;top:0;width:3px;height:7px;
+border:solid var(--card);border-width:0 2px 2px 0;transform:rotate(45deg)}
+li[data-state=next] .dot{border:3px solid var(--accent);
+box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 30%,transparent)}
+li[data-state=next] .label{display:inline-block;padding:0 .3rem;border-radius:4px;background:var(--accent);
+color:var(--card)}
 li[data-state=next]{color:var(--text);font-weight:700}
 li[data-state=skip] .dot{border-style:dashed}li[data-state=skip] .label{text-decoration:line-through}
-.warn li[data-state=next] .dot{border-color:var(--warn)}
+.warn li[data-state=next] .dot{border-color:var(--warn);
+box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 30%,transparent)}
+.warn li[data-state=next] .label{background:var(--warn)}
 summary{cursor:pointer;color:var(--muted)}
 .waiting{margin:0;padding:0;list-style:none}.waiting li{border-top:1px solid var(--line);padding:.35rem}
 .waiting summary{color:var(--text)}.waiting li:not(:has(details)){padding-left:1.35rem}
