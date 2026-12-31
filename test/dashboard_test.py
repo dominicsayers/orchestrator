@@ -213,6 +213,22 @@ class DashboardTest(unittest.TestCase):
                       '<p>needs &lt;a&gt; design</p></details></li>', listed)
         self.assertIn('<li id="ticket-T-stuck">T-stuck Fix it <strong>Blocked: no &lt;key&gt;</strong></li>', listed)
 
+    def test_html_shows_the_pull_request_in_the_card_heading(self):
+        self.ticket("T-1", code("pr_open", pr="https://x.test/pull/7"))
+        self.ticket("T-2", code("pushed"))
+        page = self.page()
+        heading = self.card(page, "T-1").split("</h3>")[0]
+        self.assertIn('<a href="https://x.test/pull/7">PR #7</a>', heading)
+        self.assertEqual(self.card(page, "T-1").count("https://x.test/pull/7"), 1)
+        self.assertNotIn("PR #", self.card(page, "T-2"))
+
+    def test_several_pull_requests_are_each_linked(self):
+        self.ticket("T-1", code("pr_open", pr="https://x.test/pull/7, https://x.test/pull/8"))
+        row = self.row(self.render(), "T-1")
+        heading = self.card(self.page(), "T-1").split("</h3>")[0]
+        self.assertIn("[#7](https://x.test/pull/7), [#8](https://x.test/pull/8)", row)
+        self.assertIn('<a href="https://x.test/pull/7">PR #7</a>, <a href="https://x.test/pull/8">PR #8</a>', heading)
+
     def test_html_escapes_text_and_refuses_unsafe_links(self):
         self.ticket("T-1", code("pushed", title="<script>x()</script>", url="javascript:alert(1)",
                                 pr='https://x.test/pull/7"onmouseover="x'))

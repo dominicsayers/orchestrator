@@ -70,6 +70,7 @@ STYLE = """
 body{margin:0 auto;max-width:68rem;padding:1rem;background:var(--bg);color:var(--text);
 font:15px/1.45 system-ui,sans-serif}
 a{color:var(--accent)}h1{margin:0}h2{margin:2rem 0 .5rem;font-size:1.15rem}h3{margin:0;font-size:1rem;font-weight:500}
+.pr{margin-left:.5rem;font-weight:700}
 .meta,.updated{color:var(--muted);font-size:.85rem}
 .banner{border:2px solid var(--warn);border-radius:8px;padding:.5rem .75rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.75rem 1rem;margin:.6rem 0}
@@ -170,9 +171,13 @@ def progress(ticket):
     return "".join(marks)
 
 
+def pull_requests(ticket):
+    urls = [url.strip() for url in ticket.get("pr", "").split(",") if url.strip()]
+    return [("#" + url.rstrip("/").rsplit("/", 1)[-1], url) for url in urls]
+
+
 def pull_request(ticket):
-    url = ticket.get("pr", "")
-    return link("#" + url.rstrip("/").rsplit("/", 1)[-1], url) if url else ""
+    return ", ".join(link(label, url) for label, url in pull_requests(ticket))
 
 
 def step_label(ticket):
@@ -267,9 +272,8 @@ def anchor(label, url):
     return esc(label)
 
 
-def pr_anchor(ticket):
-    url = ticket.get("pr", "")
-    return anchor("#" + url.rstrip("/").rsplit("/", 1)[-1], url) if url else ""
+def pr_anchor(ticket, prefix=""):
+    return ", ".join(anchor(prefix + label, url) for label, url in pull_requests(ticket))
 
 
 def stage_states(ticket):
@@ -304,14 +308,16 @@ def stage_bar(ticket):
 
 def card(ticket):
     warn = " warn" if ticket.get("blocked") or next_step(ticket) == "Address review comments" else ""
-    facts = [pr_anchor(ticket), esc(ticket.get("agent", "")), esc(ticket.get("app", "")), esc(ticket.get("task", ""))]
+    pr = pr_anchor(ticket, "PR ")
+    facts = [esc(ticket.get("agent", "")), esc(ticket.get("app", "")), esc(ticket.get("task", ""))]
     if ticket.get("waits_on"):
         facts.append("Waits on: " + esc(ticket["waits_on"]))
     text = notes_text(ticket)
     fold = (f'<details id="notes-{esc(ticket["name"])}"><summary>Notes</summary><p>{esc(text)}</p></details>'
             if text else "")
     return (f'<article class="card{warn}" id="ticket-{esc(ticket["name"])}">'
-            f'<h3>{anchor(ticket["name"], ticket.get("url", ""))} {esc(ticket.get("title", ""))}</h3>'
+            f'<h3>{anchor(ticket["name"], ticket.get("url", ""))} {esc(ticket.get("title", ""))}'
+            f'{f' <span class="pr">{pr}</span>' if pr else ""}</h3>'
             f'<p class="next">Next: {esc(step_label(ticket))}</p>{stage_bar(ticket)}'
             f'<p class="meta">{" · ".join(fact for fact in facts if fact)}</p>{fold}</article>')
 

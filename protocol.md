@@ -47,6 +47,9 @@ furthest stage that is done.
 | `pr`, `repo`, `review_comments` | Code (`review_comments` is empty or `none` when there are none open) |
 | `app`, `task`, `waits_on`, `production_approved` | Data |
 
+Put the address of every pull request in `pr`, separated by commas, as soon as it is open. The dashboard does not
+read addresses from `notes`.
+
 Code stages, in order: `in_sprint`, `agent_started`, `pushed`, `pr_open`, `reviewed`, `on_staging`, `ticket_updated`,
 `qa_prepared`, `qa_complete`, `qa_passed`, `merged`, `in_production`.
 
