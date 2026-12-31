@@ -151,6 +151,70 @@ run "$kit/bin/publish" "$state" "offline" tickets
 run git -C "$tmp/remote.git" log -1 --format=%s
 check "running publish again pushes the waiting commit" 0 "offline"
 
+export ORCHESTRATOR_VIEW_DIR="$tmp/view"
+page="$ORCHESTRATOR_VIEW_DIR/state-dashboard.html"
+git -C "$state" branch -q --set-upstream-to=origin/main
+run "$kit/bin/view" "$state" --once --no-open
+check "view builds the page outside the state repository" 0 "$page"
+run cat "$page"
+check "view writes the dashboard" 0 "<h1>Dashboard</h1>"
+run git -C "$state" status --porcelain
+check "view leaves the state repository clean" 0 ""
+[ -z "$out" ] || { echo "FAIL state repository changed: $out"; failures=$((failures + 1)); }
+mv "$tmp/remote.git" "$tmp/remote.away"
+run "$kit/bin/view" "$state" --once --no-open
+check "view still builds when the pull fails" 0 "$page"
+run cat "$page"
+check "view says the page may be out of date" 0 "may be out of date"
+mv "$tmp/remote.away" "$tmp/remote.git"
+git clone -q "$tmp/remote.git" "$tmp/diverged"
+git -C "$tmp/diverged" commit -q --allow-empty -m "local only"
+git clone -q "$tmp/remote.git" "$tmp/ahead"
+git -C "$tmp/ahead" commit -q --allow-empty -m "remote only"
+git -C "$tmp/ahead" push -q origin HEAD:main
+run "$kit/bin/view" "$tmp/diverged" --once --no-open
+check "view reports why a diverged pull failed, not git's hint" 0 "out of date: fatal: Not possible to fast-forward"
+git clone -q "$tmp/remote.git" "$tmp/viewer"
+git clone -q "$tmp/remote.git" "$tmp/writer"
+ticket() {
+  printf 'type: code\ntitle: %s\n' "$1" >"$tmp/writer/tickets/T-9.ticket"
+  git -C "$tmp/writer" add tickets/T-9.ticket
+  git -C "$tmp/writer" commit -q -m "$1"
+  git -C "$tmp/writer" push -q origin HEAD:main
+}
+viewed="$ORCHESTRATOR_VIEW_DIR/viewer-dashboard.html"
+ticket "Freshly published ticket"
+run "$kit/bin/view" "$tmp/viewer" --once --no-open
+run cat "$viewed"
+check "view brings new tickets in" 0 "Freshly published ticket"
+
+cp "$GIT_CONFIG_GLOBAL" "$tmp/gitconfig.plain"
+git config --global pull.rebase true
+git config --global merge.autoStash true
+git config --global rebase.autoStash true
+echo "scratch" >>"$tmp/viewer/README.md"
+ticket "Arrives despite a dirty file"
+run "$kit/bin/view" "$tmp/viewer" --once --no-open
+run cat "$viewed"
+check "view fast-forwards past an unrelated uncommitted file" 0 "Arrives despite a dirty file"
+echo "title: my own edit" >>"$tmp/viewer/tickets/T-9.ticket"
+cp "$tmp/viewer/tickets/T-9.ticket" "$tmp/mine.ticket"
+ticket "Conflicts with a dirty file"
+run "$kit/bin/view" "$tmp/viewer" --once --no-open
+run cat "$viewed"
+check "view warns when an uncommitted file blocks the update" 0 "may be out of date"
+run cmp "$tmp/mine.ticket" "$tmp/viewer/tickets/T-9.ticket"
+check "view leaves the uncommitted file untouched" 0 ""
+run git -C "$tmp/viewer" stash list
+check "view makes no stash" 0 ""
+[ -z "$out" ] || { echo "FAIL view stashed: $out"; failures=$((failures + 1)); }
+cp "$tmp/gitconfig.plain" "$GIT_CONFIG_GLOBAL"
+
+run "$kit/bin/view" "$tmp/nowhere" --once --no-open
+check "view rejects a missing state directory" 1 "nowhere"
+run "$kit/bin/view" "$tmp/config" --once --no-open
+check "view rejects a directory without tickets" 1 "no tickets folder"
+
 run python3 "$kit/test/dashboard_test.py"
 check "dashboard tests" 0 "OK"
 

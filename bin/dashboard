@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""Usage: dashboard STATE_DIR  -> writes STATE_DIR/dashboard.md from STATE_DIR/tickets/*.ticket."""
+"""Usage: dashboard STATE_DIR  -> writes STATE_DIR/dashboard.md from STATE_DIR/tickets/*.ticket.
+dashboard STATE_DIR --html FILE [--warning TEXT] [--changed TEXT]  -> writes an HTML page to FILE instead."""
 
+import argparse
+import datetime
+import html
 import pathlib
 import sys
 
@@ -40,6 +44,64 @@ FIELDS = {
     "code": COMMON | {stage for stage, _ in CODE_STAGES} | {"review_comments", "pr", "repo"},
     "data": COMMON | {stage for stage, _ in DATA_STAGES} | {"app", "task", "waits_on", "production_approved"},
 }
+
+
+PHASES = {
+    "code": (
+        ("Build", (("in_sprint", "In sprint"), ("agent_started", "Agent started"), ("pushed", "Pushed"))),
+        ("Review", (("pr_open", "PR open"), ("reviewed", "Reviewed"))),
+        ("Staging", (("on_staging", "On staging"), ("ticket_updated", "Ticket updated"))),
+        ("QA", (("qa_prepared", "Prepared"), ("qa_complete", "Complete"), ("qa_passed", "Passed"))),
+        ("Release", (("merged", "Merged"), ("in_production", "In production"))),
+    ),
+    "data": (
+        ("Staging", (("staging_dry_run", "Dry run"), ("staging_confirmed", "Confirmed"), ("staging_checks", "Checks"))),
+        ("Production", (("production_dry_run", "Dry run"), ("production_confirmed", "Confirmed"),
+                        ("production_checks", "Checks"))),
+        ("Report", (("counts_posted", "Counts posted"),)),
+    ),
+}
+STATE_WORDS = {"done": "done", "next": "next", "todo": "to do", "skip": "skipped"}
+STYLE = """
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--text:#1d2330;--muted:#667085;--line:#d0d5dd;
+--accent:#1f6feb;--warn:#b54708}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1217;--card:#181c23;--text:#e6e9ef;--muted:#98a2b3;
+--line:#3a414d;--accent:#58a6ff;--warn:#f79009}}
+body{margin:0 auto;max-width:68rem;padding:1rem;background:var(--bg);color:var(--text);
+font:15px/1.45 system-ui,sans-serif}
+a{color:var(--accent)}h1{margin:0}h2{margin:2rem 0 .5rem;font-size:1.15rem}h3{margin:0;font-size:1rem;font-weight:500}
+.meta,.updated{color:var(--muted);font-size:.85rem}
+.banner{border:2px solid var(--warn);border-radius:8px;padding:.5rem .75rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.75rem 1rem;margin:.6rem 0}
+.card.warn{border-left:6px solid var(--warn)}
+.next{margin:.25rem 0 .6rem;font-weight:700}.warn .next{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:.6rem}
+.phase{border-top:3px solid var(--line);padding-top:.2rem}.phase.done{border-color:var(--accent)}
+.phase-name{font-size:.7rem;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.phase ol{display:flex;margin:.3rem 0 0;padding:0;list-style:none}
+.phase li{position:relative;width:4.6rem;text-align:center;font-size:.72rem;color:var(--muted)}
+.phase li+li::before{content:"";position:absolute;top:7px;right:calc(50% + 9px);width:calc(100% - 18px);
+border-top:2px solid var(--line)}
+.dot{display:block;box-sizing:border-box;width:16px;height:16px;margin:0 auto .2rem;border-radius:50%;
+border:2px solid var(--line)}
+li[data-state=done] .dot{background:var(--accent);border-color:var(--accent)}
+li[data-state=next] .dot{border:5px solid var(--accent)}
+li[data-state=next]{color:var(--text);font-weight:700}
+li[data-state=skip] .dot{border-style:dashed}li[data-state=skip] .label{text-decoration:line-through}
+.warn li[data-state=next] .dot{border-color:var(--warn)}
+summary{cursor:pointer;color:var(--muted)}
+.waiting{margin:0;padding:0;list-style:none}.waiting li{border-top:1px solid var(--line);padding:.35rem}
+.waiting summary{color:var(--text)}.waiting li:not(:has(details)){padding-left:1.35rem}
+.waiting strong{color:var(--warn)}.waiting p{margin:.25rem 0 0 1rem;color:var(--muted)}
+table{border-collapse:collapse;width:100%}td{border-top:1px solid var(--line);padding:.35rem;vertical-align:top}
+"""
+SCRIPT = """
+for (const box of document.querySelectorAll("details[id]")) {
+  const key = "open:" + box.id;
+  box.open = localStorage.getItem(key) === "1";
+  box.addEventListener("toggle", () => localStorage.setItem(key, box.open ? "1" : "0"));
+}
+"""
 
 
 def read_ticket(path):
@@ -106,23 +168,41 @@ def pull_request(ticket):
     return link("#" + url.rstrip("/").rsplit("/", 1)[-1], url) if url else ""
 
 
-def step_text(ticket):
+def step_label(ticket):
     if ticket.get("blocked"):
-        return cell("Blocked: " + ticket["blocked"])
+        return "Blocked: " + ticket["blocked"]
     return next_step(ticket)
 
 
-def notes(ticket):
+def step_text(ticket):
+    return cell(step_label(ticket))
+
+
+def notes_text(ticket):
     counts = "; ".join(f"{stage.replace('_', ' ')}: {ticket[stage]}"
                        for stage, _ in DATA_STAGES
                        if ticket["type"] == "data" and ticket.get(stage, "").lower() not in ("", "yes", "done"))
-    return cell(" ".join(part for part in (ticket.get("notes", ""), counts) if part))
+    return " ".join(part for part in (ticket.get("notes", ""), counts) if part)
+
+
+def notes(ticket):
+    return cell(notes_text(ticket))
 
 
 def table(headings, rows):
     lines = ["| " + " | ".join(headings) + " |", "|" + " --- |" * len(headings)]
     lines += ["|" + "".join(f" {value} |" if value else " |" for value in row) for row in rows]
     return lines
+
+
+def sections(tickets):
+    done = [t for t in tickets if next_step(t) == "Done"]
+    open_tickets = [t for t in tickets if t not in done]
+    needs = [t for t in open_tickets if t.get("needs_you") or next_step(t) in FOR_THE_PERSON]
+    code = [t for t in open_tickets if t["type"] == "code" and t.get("in_sprint")]
+    data = [t for t in open_tickets if t["type"] == "data"]
+    waiting = [t for t in open_tickets if t["type"] == "code" and not t.get("in_sprint")]
+    return needs, code, data, waiting, done
 
 
 def render(tickets, mistakes):
@@ -132,12 +212,7 @@ def render(tickets, mistakes):
     def title(ticket):
         return cell(ticket.get("title", ""))
 
-    done = [t for t in tickets if next_step(t) == "Done"]
-    open_tickets = [t for t in tickets if t not in done]
-    needs = [t for t in open_tickets if t.get("needs_you") or next_step(t) in FOR_THE_PERSON]
-    code = [t for t in open_tickets if t["type"] == "code" and t.get("in_sprint")]
-    data = [t for t in open_tickets if t["type"] == "data"]
-    waiting = [t for t in open_tickets if t["type"] == "code" and not t.get("in_sprint")]
+    needs, code, data, waiting, done = sections(tickets)
 
     lines = ["<!-- markdownlint-disable-file MD033 -->", "", "# Dashboard", "",
              "Built from `tickets/`. Do not edit: tell the orchestrator what has changed."]
@@ -175,17 +250,139 @@ def render(tickets, mistakes):
     return "\n".join(lines) + "\n"
 
 
+def esc(text):
+    return html.escape(text, quote=True)
+
+
+def anchor(label, url):
+    if url.lower().startswith(("http://", "https://")):
+        return f'<a href="{esc(url)}">{esc(label)}</a>'
+    return esc(label)
+
+
+def pr_anchor(ticket):
+    url = ticket.get("pr", "")
+    return anchor("#" + url.rstrip("/").rsplit("/", 1)[-1], url) if url else ""
+
+
+def stage_states(ticket):
+    stages = [stage for stage, _ in STAGES[ticket["type"]]]
+    states = {stage: "done" if ticket.get(stage) else "skip" if stage in ticket["skip"] else "todo"
+              for stage in stages}
+    if ticket["type"] == "code" and not ticket.get("in_sprint"):
+        states["in_sprint"] = "next"
+    elif next_step(ticket) == "Address review comments":
+        states["reviewed"] = "next"
+    else:
+        furthest = max((index for index, stage in enumerate(stages) if ticket.get(stage)), default=-1)
+        following = next((stage for stage in stages[furthest + 1:] if states[stage] == "todo"), None)
+        if following:
+            states[following] = "next"
+    return states
+
+
+def stage_bar(ticket):
+    states = stage_states(ticket)
+    phases = []
+    for phase, stages in PHASES[ticket["type"]]:
+        finished = all(states[stage] in ("done", "skip") for stage, _ in stages)
+        dots = "".join(
+            f'<li data-stage="{stage}" data-state="{states[stage]}" title="{label}: {STATE_WORDS[states[stage]]}">'
+            f'<span class="dot"></span><span class="label">{label}</span></li>'
+            for stage, label in stages)
+        phases.append(f'<div class="phase{" done" if finished else ""}">'
+                      f'<div class="phase-name">{phase}</div><ol>{dots}</ol></div>')
+    return f'<div class="bar">{"".join(phases)}</div>'
+
+
+def card(ticket):
+    warn = " warn" if ticket.get("blocked") or next_step(ticket) == "Address review comments" else ""
+    facts = [pr_anchor(ticket), esc(ticket.get("agent", "")), esc(ticket.get("app", "")), esc(ticket.get("task", ""))]
+    if ticket.get("waits_on"):
+        facts.append("Waits on: " + esc(ticket["waits_on"]))
+    text = notes_text(ticket)
+    fold = (f'<details id="notes-{esc(ticket["name"])}"><summary>Notes</summary><p>{esc(text)}</p></details>'
+            if text else "")
+    return (f'<article class="card{warn}" id="ticket-{esc(ticket["name"])}">'
+            f'<h3>{anchor(ticket["name"], ticket.get("url", ""))} {esc(ticket.get("title", ""))}</h3>'
+            f'<p class="next">Next: {esc(step_label(ticket))}</p>{stage_bar(ticket)}'
+            f'<p class="meta">{" · ".join(fact for fact in facts if fact)}</p>{fold}</article>')
+
+
+def waiting_line(ticket):
+    line = f'{anchor(ticket["name"], ticket.get("url", ""))} {esc(ticket.get("title", ""))}'
+    if ticket.get("blocked"):
+        line += f" <strong>{esc(step_label(ticket))}</strong>"
+    text = notes_text(ticket)
+    if text:
+        line = f'<details id="notes-{esc(ticket["name"])}"><summary>{line}</summary><p>{esc(text)}</p></details>'
+    return f'<li id="ticket-{esc(ticket["name"])}">{line}</li>'
+
+
+def rows(cells):
+    body = "".join("<tr>" + "".join(f"<td>{value}</td>" for value in row) + "</tr>" for row in cells)
+    return f"<table>{body}</table>"
+
+
+def render_html(tickets, mistakes, warning="", changed=""):
+    def name(ticket):
+        return anchor(ticket["name"], ticket.get("url", ""))
+
+    def title(ticket):
+        return esc(ticket.get("title", ""))
+
+    needs, code, data, waiting, done = sections(tickets)
+    updated = "Built " + datetime.datetime.now().strftime("%d %b %H:%M")
+    if changed:
+        updated += ". State last changed " + changed
+    body = ["<h1>Dashboard</h1>", f'<p class="updated">{esc(updated)}</p>']
+    if warning:
+        body.append(f'<p class="banner">{esc(warning)}</p>')
+    if mistakes:
+        body.append("<h2>Files with mistakes</h2>")
+        body.append(rows([[esc(path), esc(problem)] for path, problem in mistakes]))
+    if not tickets:
+        body.append("<p>No tickets yet.</p>")
+    if needs:
+        body.append("<h2>Needs you</h2>")
+        body.append(rows([[name(t), title(t), esc(t.get("needs_you", "") or next_step(t)), pr_anchor(t)]
+                          for t in needs]))
+    for heading, group in (("Code changes", code), ("Data tasks", data)):
+        if group:
+            body.append(f"<h2>{heading}</h2>")
+            body += [card(t) for t in group]
+    if waiting:
+        body.append(f'<h2>Not started</h2><ul class="waiting">{"".join(waiting_line(t) for t in waiting)}</ul>')
+    if done:
+        body.append(f'<h2>Done</h2><details id="done"><summary>{len(done)} finished</summary>')
+        body.append(rows([[name(t), title(t), pr_anchor(t)] for t in done]))
+        body.append("</details>")
+    return ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<meta http-equiv="refresh" content="60"><title>Dashboard</title>'
+            f"<style>{STYLE}</style></head><body>\n" + "\n".join(body) + f"\n<script>{SCRIPT}</script></body></html>\n")
+
+
 def main():
-    if len(sys.argv) != 2:
-        sys.exit("usage: dashboard STATE_DIR")
-    state = pathlib.Path(sys.argv[1])
+    parser = argparse.ArgumentParser(prog="dashboard")
+    parser.add_argument("state", type=pathlib.Path, metavar="STATE_DIR")
+    parser.add_argument("--html", type=pathlib.Path, metavar="FILE")
+    parser.add_argument("--warning", default="")
+    parser.add_argument("--changed", default="")
+    options = parser.parse_args()
     tickets, mistakes = [], []
-    for path in sorted((state / "tickets").glob("*.ticket")):
+    for path in sorted((options.state / "tickets").glob("*.ticket")):
         try:
             tickets.append(read_ticket(path))
         except (ValueError, UnicodeDecodeError) as problem:
             mistakes.append((path.name, str(problem)))
-    (state / "dashboard.md").write_text(render(tickets, mistakes), encoding="utf-8")
+    if options.html:
+        options.html.parent.mkdir(parents=True, exist_ok=True)
+        partial = options.html.with_name(options.html.name + ".partial")
+        partial.write_text(render_html(tickets, mistakes, options.warning, options.changed), encoding="utf-8")
+        partial.replace(options.html)
+        return
+    (options.state / "dashboard.md").write_text(render(tickets, mistakes), encoding="utf-8")
     if mistakes:
         sys.exit("\n".join(f"{path}: {problem}" for path, problem in mistakes))
 

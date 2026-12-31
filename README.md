@@ -52,8 +52,17 @@ repository to hold state. Draft: see [Not yet covered](#not-yet-covered).
 
 ## Seeing progress
 
-Open `dashboard.md` in your state repository on GitHub. It lists what needs you first, then code changes, data tasks
-and finished work. It is rebuilt from `tickets/`, so tell the orchestrator about changes instead of editing it.
+For a graphical view, run this from the kit's folder and leave it running:
+
+```sh
+./bin/view ~/orchestrator-state
+```
+
+It opens a page in your browser with a stage bar for each open ticket, and updates it every 60 seconds. The page is
+built on your machine, in `~/.cache/orchestrator/`, and is not published.
+
+Away from your machine, open `dashboard.md` in your state repository on GitHub. Both list what needs you first. They are
+built from `tickets/`, so tell the orchestrator about changes instead of editing them.
 
 ## When the key changes
 

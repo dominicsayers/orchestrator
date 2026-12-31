@@ -151,6 +151,130 @@ class DashboardTest(unittest.TestCase):
     def test_no_tickets(self):
         self.assertIn("No tickets yet.", self.render())
 
+    def page(self):
+        target = self.state / "out" / "page.html"
+        result = subprocess.run([str(DASHBOARD), str(self.state), "--html", str(target)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return target.read_text()
+
+    def card(self, page, name):
+        return page.split(f'id="ticket-{name}"')[1].split("</article>")[0]
+
+    def stage(self, card, stage):
+        return card.split(f'data-stage="{stage}" data-state="')[1].split('"')[0]
+
+    def test_html_marks_each_stage(self):
+        self.ticket("T-1", code("reviewed", skip="ticket_updated"))
+        card = self.card(self.page(), "T-1")
+        self.assertEqual(self.stage(card, "reviewed"), "done")
+        self.assertEqual(self.stage(card, "on_staging"), "next")
+        self.assertEqual(self.stage(card, "ticket_updated"), "skip")
+        self.assertEqual(self.stage(card, "merged"), "todo")
+        self.assertIn("Deploy to staging", card)
+        for phase in ("Build", "Review", "Staging", "QA", "Release"):
+            self.assertIn(f">{phase}<", card)
+
+    def test_html_data_phases(self):
+        self.ticket("D-1", data("staging_checks", app="api", waits_on="the release"))
+        card = self.card(self.page(), "D-1")
+        self.assertEqual(self.stage(card, "production_dry_run"), "next")
+        self.assertIn(">Production<", card)
+        self.assertIn("the release", card)
+
+    def test_html_warns_about_blocked_work_and_review_comments(self):
+        self.ticket("T-1", code("pushed", blocked="no API key"))
+        self.ticket("T-2", code("reviewed", review_comments="2"))
+        self.ticket("T-3", code("pushed"))
+        page = self.page()
+        self.assertIn('class="card warn" id="ticket-T-1"', page)
+        self.assertIn('class="card warn" id="ticket-T-2"', page)
+        self.assertIn('class="card" id="ticket-T-3"', page)
+
+    def test_html_order_and_folded_done_work(self):
+        self.ticket("T-merge", code("qa_passed"))
+        self.ticket("T-done", code("in_production"))
+        self.ticket("T-new", code())
+        page = self.page()
+        self.assertLess(page.index("Needs you"), page.index("Code changes"))
+        self.assertLess(page.index("Code changes"), page.index("Not started"))
+        self.assertIn('<details id="done">', page)
+        self.assertNotIn('id="ticket-T-done"', page)
+
+    def test_html_lists_not_started_work_one_line_each(self):
+        self.ticket("T-new", code(notes="needs <a> design", url="https://x.test/t/1", title="a <b>"))
+        self.ticket("T-stuck", code(blocked="no <key>"))
+        self.ticket("T-done", code("in_production"))
+        page = self.page()
+        listed = page.split("<h2>Not started</h2>")[1].split("<h2>Done</h2>")[0]
+        self.assertNotIn("<article", listed)
+        self.assertNotIn("data-stage", listed)
+        self.assertIn('<li id="ticket-T-new"><details id="notes-T-new"><summary>'
+                      '<a href="https://x.test/t/1">T-new</a> a &lt;b&gt;</summary>'
+                      '<p>needs &lt;a&gt; design</p></details></li>', listed)
+        self.assertIn('<li id="ticket-T-stuck">T-stuck Fix it <strong>Blocked: no &lt;key&gt;</strong></li>', listed)
+
+    def test_html_escapes_text_and_refuses_unsafe_links(self):
+        self.ticket("T-1", code("pushed", title="<script>x()</script>", url="javascript:alert(1)",
+                                pr='https://x.test/pull/7"onmouseover="x'))
+        page = self.page()
+        self.assertNotIn("<script>x()", page)
+        self.assertIn("&lt;script&gt;x()", page)
+        self.assertNotIn("javascript:", page)
+        self.assertNotIn('"onmouseover="', page)
+
+    def test_html_open_review_comments_ring_reviewed_and_nothing_later(self):
+        self.ticket("T-early", code("pushed", review_comments="1"))
+        self.ticket("T-late", code("on_staging", review_comments="2"))
+        page = self.page()
+        for name in ("T-early", "T-late"):
+            card = self.card(page, name)
+            self.assertEqual(self.stage(card, "reviewed"), "next", name)
+            self.assertEqual(card.count('data-state="next"'), 1, name)
+        self.assertEqual(self.stage(self.card(page, "T-late"), "on_staging"), "done")
+
+    def test_html_leftover_comments_on_merged_work_are_not_a_warning(self):
+        self.ticket("T-1", code("merged", review_comments="2"))
+        self.assertIn('class="card" id="ticket-T-1"', self.page())
+
+    def test_html_escapes_needs_you_done_notes_and_mistakes(self):
+        self.ticket("T-ask", code("pushed", title="<b>ask</b>", url="https://x.test/t/1",
+                                  needs_you="<i>which?</i>", notes="<u>note</u>"))
+        self.ticket("T-done", code("in_production", title="<b>done</b>", url="https://x.test/t/2"))
+        self.ticket("T-typo", code(**{"<em>": "yes"}))
+        page = self.page()
+        needs = page.split("<h2>Needs you</h2>")[1].split("<h2>")[0]
+        self.assertIn('<a href="https://x.test/t/1">T-ask</a>', needs)
+        self.assertIn("&lt;b&gt;ask&lt;/b&gt;", needs)
+        self.assertIn("&lt;i&gt;which?&lt;/i&gt;", needs)
+        done = page.split("<h2>Done</h2>")[1]
+        self.assertIn('<a href="https://x.test/t/2">T-done</a>', done)
+        self.assertIn("&lt;b&gt;done&lt;/b&gt;", done)
+        self.assertIn("&lt;u&gt;note&lt;/u&gt;", self.card(page, "T-ask"))
+        self.assertIn("unknown field: &lt;em&gt;", page)
+        for markup in ("<b>", "<i>", "<u>", "<em>"):
+            self.assertNotIn(markup, page)
+
+    def test_html_marks_finished_phases_and_keeps_folds(self):
+        self.ticket("T-1", code("reviewed"))
+        page = self.page()
+        card = self.card(page, "T-1")
+        self.assertIn('<div class="phase done"><div class="phase-name">Build<', card)
+        self.assertIn('<div class="phase"><div class="phase-name">Staging<', card)
+        self.assertIn('document.querySelectorAll("details[id]")', page)
+        self.assertIn("localStorage.setItem(key", page)
+
+    def test_html_reports_mistakes_and_warnings_and_leaves_the_markdown_alone(self):
+        self.ticket("T-type", {"type": "other", "title": "x"})
+        target = self.state / "page.html"
+        subprocess.run([str(DASHBOARD), str(self.state), "--html", str(target),
+                        "--warning", "Could not <update>", "--changed", "31 Dec 09:00"], check=True,
+                       capture_output=True)
+        page = target.read_text()
+        self.assertIn("type must be code or data", page)
+        self.assertIn("Could not &lt;update&gt;", page)
+        self.assertIn("31 Dec 09:00", page)
+        self.assertFalse((self.state / "dashboard.md").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

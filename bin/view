@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Usage: view STATE_DIR [--once] [--no-open]  -> pulls the state repository, builds the HTML dashboard outside it and
+# opens it, then repeats every 60 seconds until stopped.
+set -euo pipefail
+usage="usage: view STATE_DIR [--once] [--no-open]"
+state=${1:?$usage}
+shift
+once=false
+open_page=true
+for option in "$@"; do
+  case $option in
+    --once) once=true ;;
+    --no-open) open_page=false ;;
+    *) echo "$usage" >&2; exit 2 ;;
+  esac
+done
+
+kit=$(cd "$(dirname "$0")/.." && pwd)
+state=$(cd "$state" && pwd)
+[ -d "$state/tickets" ] || { echo "no tickets folder in $state" >&2; exit 1; }
+out=${ORCHESTRATOR_VIEW_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/orchestrator}/$(basename "$state")-dashboard.html
+
+build() {
+  local warning="" error reason changed
+  if ! error=$(GIT_TERMINAL_PROMPT=0 git -C "$state" -c pull.rebase=false -c merge.autoStash=false pull -q --ff-only 2>&1); then
+    reason=$(grep -m1 -viE '^(hint:|warning:|$)' <<<"$error" || true)
+    warning="Could not update, so this may be out of date: ${reason:-git pull failed}"
+    echo "$warning" >&2
+  fi
+  changed=$(git -C "$state" log -1 --format=%cd --date=format:'%d %b %H:%M' 2>/dev/null || true)
+  "$kit/bin/dashboard" "$state" --html "$out" --warning="$warning" --changed="$changed"
+}
+
+show() {
+  if command -v wslview >/dev/null; then
+    wslview "$out"
+  elif command -v explorer.exe >/dev/null; then
+    explorer.exe "$(wslpath -w "$out")" || true
+  elif command -v xdg-open >/dev/null; then
+    xdg-open "$out"
+  elif command -v open >/dev/null; then
+    open "$out"
+  else
+    return 1
+  fi
+}
+
+build
+echo "$out"
+if $open_page; then
+  show || echo "could not open a browser: open the file above" >&2
+fi
+if $once; then
+  exit 0
+fi
+echo "updating every 60 seconds; press Ctrl-C to stop"
+while sleep 60; do
+  build || echo "could not build the page; trying again" >&2
+done
