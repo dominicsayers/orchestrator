@@ -1,7 +1,5 @@
 # HTML Dashboard Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use tussell-powers:executing-plans to implement this plan task-by-task.
-
 **Goal:** A local HTML dashboard with a labelled stage bar for each open ticket, as designed in
 `2026-12-31-html-dashboard-design.md`.
 
@@ -186,10 +184,8 @@ def step_label(ticket):
         return "Blocked: " + ticket["blocked"]
     return next_step(ticket)
 
-
 def step_text(ticket):
     return cell(step_label(ticket))
-
 
 def notes_text(ticket):
     counts = "; ".join(f"{stage.replace('_', ' ')}: {ticket[stage]}"
@@ -197,10 +193,8 @@ def notes_text(ticket):
                        if ticket["type"] == "data" and ticket.get(stage, "").lower() not in ("", "yes", "done"))
     return " ".join(part for part in (ticket.get("notes", ""), counts) if part)
 
-
 def notes(ticket):
     return cell(notes_text(ticket))
-
 
 def sections(tickets):
     done = [t for t in tickets if next_step(t) == "Done"]
@@ -224,17 +218,14 @@ Add the HTML functions after `render`:
 def esc(text):
     return html.escape(text, quote=True)
 
-
 def anchor(label, url):
     if url.lower().startswith(("http://", "https://")):
         return f'<a href="{esc(url)}">{esc(label)}</a>'
     return esc(label)
 
-
 def pr_anchor(ticket):
     url = ticket.get("pr", "")
     return anchor("#" + url.rstrip("/").rsplit("/", 1)[-1], url) if url else ""
-
 
 def stage_states(ticket):
     stages = [stage for stage, _ in STAGES[ticket["type"]]]
@@ -249,7 +240,6 @@ def stage_states(ticket):
             states[following] = "next"
     return states
 
-
 def stage_bar(ticket):
     states = stage_states(ticket)
     phases = []
@@ -262,7 +252,6 @@ def stage_bar(ticket):
         phases.append(f'<div class="phase{" done" if finished else ""}">'
                       f'<div class="phase-name">{phase}</div><ol>{dots}</ol></div>')
     return f'<div class="bar">{"".join(phases)}</div>'
-
 
 def card(ticket):
     comments = ticket.get("review_comments", "").lower() not in ("", "none")
@@ -278,11 +267,9 @@ def card(ticket):
             f'<p class="next">Next: {esc(step_label(ticket))}</p>{stage_bar(ticket)}'
             f'<p class="meta">{" · ".join(fact for fact in facts if fact)}</p>{fold}</article>')
 
-
 def rows(cells):
     body = "".join("<tr>" + "".join(f"<td>{value}</td>" for value in row) + "</tr>" for row in cells)
     return f"<table>{body}</table>"
-
 
 def render_html(tickets, mistakes, warning="", changed=""):
     def name(ticket):

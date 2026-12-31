@@ -15,6 +15,8 @@ again.
 1. Pull the state repository and read `agents/`. Answer questions and note status changes.
 2. Look at open pull requests in your repositories: reviews, CI and merges.
 3. Update the ticket system for anything that moved, as far as `policy.md` allows.
+4. Look for pull requests waiting for your review that nobody else has approved. Tell you about each one once, and
+   again only if your review is re-requested.
 
 ## Extra checks
 

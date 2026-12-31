@@ -118,6 +118,79 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("Production confirmed run", self.row(self.section(page, "Data tasks"), "D-2"))
         self.assertNotIn("D-2", self.section(page, "Needs you"))
 
+    def test_blocked_work_needs_the_person_only_when_it_asks_them_something(self):
+        self.ticket("D-stuck", data("production_dry_run", blocked="waiting for disk space"))
+        self.ticket("T-stuck", code("qa_passed", blocked="waiting for a release"))
+        self.ticket("T-ask", code("qa_passed", blocked="waiting for disk space", needs_you="Upgrade the plan"))
+        for needs in (self.section(self.render(), "Needs you"),
+                      self.page().split("<h2>Needs you</h2>")[1].split("<h2>")[0]):
+            self.assertIn("T-ask", needs)
+            self.assertNotIn("D-stuck", needs)
+            self.assertNotIn("T-stuck", needs)
+
+    def test_an_open_pull_request_waits_for_review_even_when_on_staging(self):
+        stages = {"in_sprint": "yes", "agent_started": "yes", "pushed": "yes", "pr_open": "yes", "on_staging": "yes"}
+        self.ticket("T-wait", {"type": "code", "title": "x", **stages})
+        self.ticket("T-skip", {"type": "code", "title": "x", **stages, "skip": "reviewed"})
+        self.ticket("T-merged", {"type": "code", "title": "x", **stages, "merged": "yes"})
+        page = self.render()
+        self.assertIn("Get review", self.row(page, "T-wait"))
+        self.assertIn("Update ticket", self.row(page, "T-skip"))
+        self.assertIn("Release to production", self.row(self.section(page, "Code changes"), "T-merged"))
+        card = self.card(self.page(), "T-wait")
+        self.assertEqual(self.stage(card, "reviewed"), "next")
+        self.assertEqual(self.stage(card, "on_staging"), "done")
+        self.assertEqual(self.stage(card, "ticket_updated"), "next")
+
+    def ringed(self, page, name):
+        card = self.card(page, name)
+        return [stage for stage in CODE_STAGES if self.stage(card, stage) == "next"]
+
+    def test_review_and_qa_run_side_by_side(self):
+        build = {stage: "yes" for stage in ("in_sprint", "agent_started", "pushed", "pr_open")}
+        qa = {stage: "yes" for stage in ("on_staging", "ticket_updated", "qa_prepared", "qa_complete")}
+        base = {"type": "code", "title": "x", **build}
+        cases = {
+            "T-open": ({}, "Get review · Deploy to staging", ["reviewed", "on_staging"]),
+            "T-notes": (qa, "Get review · Review the QA notes", ["reviewed", "qa_passed"]),
+            "T-passed": ({**qa, "qa_passed": "yes"}, "Get review", ["reviewed"]),
+            "T-comments": ({"on_staging": "yes", "review_comments": "1"},
+                           "Address review comments · Update ticket", ["reviewed", "ticket_updated"]),
+            "T-both": ({**qa, "qa_passed": "yes", "reviewed": "yes"}, "Approve the merge", ["merged"]),
+            "T-none": ({"skip": "reviewed, on_staging, ticket_updated, qa_prepared, qa_complete, qa_passed"},
+                       "Approve the merge", ["merged"]),
+        }
+        for name, (fields, _, _) in cases.items():
+            self.ticket(name, {**base, **fields})
+        markdown, page = self.render(), self.page()
+        for name, (_, steps, stages) in cases.items():
+            self.assertIn(f"| {steps} |", self.row(self.section(markdown, "Code changes"), name), name)
+            self.assertIn(f"Next: {steps}<", self.card(page, name), name)
+            self.assertEqual(self.ringed(page, name), stages, name)
+        needs = self.section(markdown, "Needs you")
+        self.assertIn("| Review the QA notes |", self.row(needs, "T-notes"))
+        self.assertNotIn("T-passed", needs)
+        self.assertNotIn("T-open", needs)
+
+    def test_a_skipped_merge_is_not_asked_for(self):
+        self.ticket("T-1", code("qa_passed", skip="merged"))
+        self.assertIn("| Release to production |", self.row(self.section(self.render(), "Code changes"), "T-1"))
+
+    def test_blocked_work_is_listed_near_the_top(self):
+        self.ticket("T-1", code("pushed", blocked="no <key>"))
+        self.ticket("D-1", data("staging_checks", blocked="disk space"))
+        self.ticket("T-new", code(blocked="a decision"))
+        self.ticket("T-free", code("pushed"))
+        markdown = self.section(self.render(), "Blocked")
+        page = self.page()
+        listed = page.split("<h2>Blocked</h2>")[1].split("<h2>")[0]
+        for name, reason in (("T-1", "no &lt;key"), ("D-1", "disk space"), ("T-new", "a decision")):
+            self.assertIn(name, markdown)
+            self.assertIn(f'<a href="#ticket-{name}">{name}</a>', listed)
+            self.assertIn(reason, listed)
+        self.assertNotIn("T-free", markdown + listed)
+        self.assertLess(page.index("<h2>Blocked</h2>"), page.index("<h2>Code changes</h2>"))
+
     def test_data_task_shows_counts_and_what_it_waits_on(self):
         self.ticket("D-1", data(staging_dry_run="497 rows", waits_on="the release"))
         row = self.row(self.section(self.render(), "Data tasks"), "D-1")
@@ -126,7 +199,8 @@ class DashboardTest(unittest.TestCase):
 
     def test_blocked_work_says_so(self):
         self.ticket("T-1", code("pushed", blocked="waiting for the API key"))
-        self.assertIn("Blocked: waiting for the API key", self.row(self.render(), "T-1"))
+        self.assertIn("Blocked: waiting for the API key",
+                      self.row(self.section(self.render(), "Code changes"), "T-1"))
 
     def test_links_and_table_characters(self):
         self.ticket("T-1", code("pr_open", title="a | b <i>", url="https://x.test/t/1", pr="https://x.test/pull/7"))
@@ -238,14 +312,14 @@ class DashboardTest(unittest.TestCase):
         self.assertNotIn("javascript:", page)
         self.assertNotIn('"onmouseover="', page)
 
-    def test_html_open_review_comments_ring_reviewed_and_nothing_later(self):
+    def test_html_open_review_comments_keep_review_and_merge_waiting(self):
         self.ticket("T-early", code("pushed", review_comments="1"))
         self.ticket("T-late", code("on_staging", review_comments="2"))
         page = self.page()
         for name in ("T-early", "T-late"):
             card = self.card(page, name)
             self.assertEqual(self.stage(card, "reviewed"), "next", name)
-            self.assertEqual(card.count('data-state="next"'), 1, name)
+            self.assertEqual(self.stage(card, "merged"), "todo", name)
         self.assertEqual(self.stage(self.card(page, "T-late"), "on_staging"), "done")
 
     def test_html_leftover_comments_on_merged_work_are_not_a_warning(self):

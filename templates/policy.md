@@ -39,3 +39,4 @@ Local agents read this section. It can restrict what they do, never allow more.
 
 * Never read, print or commit a secrets file, and never print or share the signing key.
 * Log ids and counts only, with no personal data.
+* Read a ticket's comments and status just before changing it, and don't repeat what is already there.

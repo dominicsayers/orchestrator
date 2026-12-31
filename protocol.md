@@ -21,7 +21,9 @@ Git does not enforce this. Anyone who can push can change any file, which is why
 ## Ticket files
 
 One file per piece of work, named after the ticket, with a suffix if one ticket has several, for example
-`ABC-12.ticket` and `ABC-12-backfill.ticket`. Each line is `field: value`. Lines starting with `#` are ignored.
+`ABC-12.ticket` and `ABC-12-backfill.ticket`. When a ticket has more than one pull request, keep one ticket file per
+pull request (`<ticket>.ticket`, `<ticket>-<suffix>.ticket`), each with its own stages. Split it as soon as the second
+pull request opens. Each line is `field: value`. Lines starting with `#` are ignored.
 
 ```text
 type: data
@@ -37,6 +39,10 @@ staging_confirmed: 1,204 updated
 A stage is done when its field has a value. For a data task the value is where the counts go. The next step follows the
 furthest stage that is done.
 
+Once a code ticket's pull request is open, two tracks run side by side and each has its own next step: review
+(`reviewed`), and staging and QA (`on_staging` to `qa_passed`). Open review comments are the review track's step. The
+merge is next only when both tracks are done or skipped.
+
 | Fields | For |
 | --- | --- |
 | `type` (`code` or `data`), `title` | All, required `type` |
@@ -47,8 +53,15 @@ furthest stage that is done.
 | `pr`, `repo`, `review_comments` | Code (`review_comments` is empty or `none` when there are none open) |
 | `app`, `task`, `waits_on`, `production_approved` | Data |
 
-Put the address of every pull request in `pr`, separated by commas, as soon as it is open. The dashboard does not
-read addresses from `notes`.
+Put the pull request's address in `pr` as soon as it is open. The dashboard does not read addresses from `notes`.
+
+Set `blocked` when the next step cannot happen until something else does: an infrastructure change, another release, a
+date, or an answer from someone who is not available. Say what it waits for.
+
+* Do not use it for a normal next step (review, merge, or a yes the person can give now), or while work can still carry
+  on.
+* With `blocked`, set `needs_you` only if the person can do something to unblock it.
+* Remove `blocked` as soon as the cause clears. Check blocked tickets at each check.
 
 Code stages, in order: `in_sprint`, `agent_started`, `pushed`, `pr_open`, `reviewed`, `on_staging`, `ticket_updated`,
 `qa_prepared`, `qa_complete`, `qa_passed`, `merged`, `in_production`.

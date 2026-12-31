@@ -135,25 +135,57 @@ def read_ticket(path):
     return fields
 
 
-def next_step(ticket):
+def step_towards(stages, ticket, done_up_to):
+    following = done_up_to + 1
+    while following < len(stages) and stages[following][0] in ticket["skip"]:
+        following += 1
+    target = stages[following][0] if following < len(stages) else None
+    return following, target, stages[following - 1][1] if following else FIRST_STEP[ticket["type"]]
+
+
+def next_steps(ticket):
     kind = ticket["type"]
     stages = STAGES[kind]
     reached = [index for index, (stage, _) in enumerate(stages) if ticket.get(stage)]
     furthest = max(reached, default=-1)
     if kind == "code" and not ticket.get("in_sprint"):
-        return FIRST_STEP[kind]
+        return [("in_sprint", FIRST_STEP[kind])]
     if furthest >= 0 and stages[furthest][0] in ("merged", "in_production", "counts_posted"):
-        return stages[furthest][1]
-    if ticket.get("review_comments", "").lower() not in ("", "none"):
-        return "Address review comments"
+        target = stages[furthest + 1][0] if furthest + 1 < len(stages) else None
+        return [(target, stages[furthest][1])]
 
-    following = furthest + 1
-    while following < len(stages) and stages[following][0] in ticket["skip"]:
-        following += 1
-    step = stages[following - 1][1] if following else FIRST_STEP[kind]
-    if step == "Production confirmed run" and not ticket.get("production_approved"):
-        return "Approve the production run"
-    return step
+    following, target, step = step_towards(stages, ticket, furthest)
+    if kind == "data":
+        if step == "Production confirmed run" and not ticket.get("production_approved"):
+            step = "Approve the production run"
+        return [(target, step)]
+
+    names = [stage for stage, _ in stages]
+    review, merge = names.index("reviewed"), names.index("merged")
+    comments = ticket.get("review_comments", "").lower() not in ("", "none")
+    if following < review:
+        return [("reviewed", "Address review comments")] if comments else [(target, step)]
+
+    steps = []
+    if comments:
+        steps.append(("reviewed", "Address review comments"))
+    elif not ticket.get("reviewed") and "reviewed" not in ticket["skip"]:
+        steps.append(("reviewed", "Get review"))
+    in_qa = max((index for index in reached if review < index < merge), default=review)
+    following, target, step = step_towards(stages, ticket, in_qa)
+    if following < merge:
+        steps.append((target, step))
+    if not steps:
+        steps.append(step_towards(stages, ticket, merge - 1)[1:])
+    return steps
+
+
+def next_step(ticket):
+    return " · ".join(step for _, step in next_steps(ticket))
+
+
+def for_the_person(ticket):
+    return [step for _, step in next_steps(ticket) if step in FOR_THE_PERSON]
 
 
 def cell(text):
@@ -207,10 +239,15 @@ def table(headings, rows):
     return lines
 
 
+def open_tickets_of(tickets):
+    return [t for t in tickets if next_step(t) != "Done"]
+
+
 def sections(tickets):
     done = [t for t in tickets if next_step(t) == "Done"]
     open_tickets = [t for t in tickets if t not in done]
-    needs = [t for t in open_tickets if t.get("needs_you") or next_step(t) in FOR_THE_PERSON]
+    needs = [t for t in open_tickets
+             if t.get("needs_you") or (for_the_person(t) and not t.get("blocked"))]
     code = [t for t in open_tickets if t["type"] == "code" and t.get("in_sprint")]
     data = [t for t in open_tickets if t["type"] == "data"]
     waiting = [t for t in open_tickets if t["type"] == "code" and not t.get("in_sprint")]
@@ -236,8 +273,13 @@ def render(tickets, mistakes):
     if needs:
         lines += ["", "## Needs you", ""]
         lines += table(["Ticket", "Title", "What", "PR"],
-                       [[name(t), title(t), cell(t.get("needs_you", "")) or next_step(t), pull_request(t)]
+                       [[name(t), title(t), cell(t.get("needs_you", "") or " · ".join(for_the_person(t))), pull_request(t)]
                         for t in needs])
+    blocked = [t for t in open_tickets_of(tickets) if t.get("blocked")]
+    if blocked:
+        lines += ["", "## Blocked", ""]
+        lines += table(["Ticket", "Title", "Waiting for"],
+                       [[name(t), title(t), cell(t["blocked"])] for t in blocked])
     if code:
         lines += ["", "## Code changes", "",
                   "Stages: " + ", ".join(stage.replace("_", " ") for stage, _ in CODE_STAGES) + ".", ""]
@@ -277,18 +319,11 @@ def pr_anchor(ticket, prefix=""):
 
 
 def stage_states(ticket):
-    stages = [stage for stage, _ in STAGES[ticket["type"]]]
     states = {stage: "done" if ticket.get(stage) else "skip" if stage in ticket["skip"] else "todo"
-              for stage in stages}
-    if ticket["type"] == "code" and not ticket.get("in_sprint"):
-        states["in_sprint"] = "next"
-    elif next_step(ticket) == "Address review comments":
-        states["reviewed"] = "next"
-    else:
-        furthest = max((index for index, stage in enumerate(stages) if ticket.get(stage)), default=-1)
-        following = next((stage for stage in stages[furthest + 1:] if states[stage] == "todo"), None)
-        if following:
-            states[following] = "next"
+              for stage, _ in STAGES[ticket["type"]]}
+    for target, step in next_steps(ticket):
+        if target and (states[target] == "todo" or step in ("Address review comments", "Bring into sprint")):
+            states[target] = "next"
     return states
 
 
@@ -307,7 +342,7 @@ def stage_bar(ticket):
 
 
 def card(ticket):
-    warn = " warn" if ticket.get("blocked") or next_step(ticket) == "Address review comments" else ""
+    warn = " warn" if ticket.get("blocked") or "Address review comments" in next_step(ticket) else ""
     pr = pr_anchor(ticket, "PR ")
     facts = [esc(ticket.get("agent", "")), esc(ticket.get("app", "")), esc(ticket.get("task", ""))]
     if ticket.get("waits_on"):
@@ -358,8 +393,13 @@ def render_html(tickets, mistakes, warning="", changed=""):
         body.append("<p>No tickets yet.</p>")
     if needs:
         body.append("<h2>Needs you</h2>")
-        body.append(rows([[name(t), title(t), esc(t.get("needs_you", "") or next_step(t)), pr_anchor(t)]
+        body.append(rows([[name(t), title(t), esc(t.get("needs_you", "") or " · ".join(for_the_person(t))), pr_anchor(t)]
                           for t in needs]))
+    blocked = [t for t in open_tickets_of(tickets) if t.get("blocked")]
+    if blocked:
+        body.append("<h2>Blocked</h2>")
+        body.append(rows([[f'<a href="#ticket-{esc(t["name"])}">{esc(t["name"])}</a>', title(t), esc(t["blocked"])]
+                          for t in blocked]))
     for heading, group in (("Code changes", code), ("Data tasks", data)):
         if group:
             body.append(f"<h2>{heading}</h2>")

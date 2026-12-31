@@ -31,7 +31,7 @@ This pulls the state repository, builds the page, opens it in the browser, then 
 
 ## Page
 
-In order: files with mistakes, "Needs you", code changes, data tasks, not started, done (folded).
+In order: files with mistakes, "Needs you", blocked work, code changes, data tasks, not started, done (folded).
 
 Each started ticket is a card with its title, next step, links, agent and a labelled stage bar. Notes are folded. Stages
 are grouped into phases. A ticket not started is one line, which opens to show its
@@ -55,6 +55,9 @@ colour. Blocked work and open review comments mark the card with a warning. The 
 setting and needs no network.
 
 The page reloads itself every 60 seconds. A short script keeps folded sections as the reader left them.
+
+For code, review runs beside staging and QA once the pull request is open, so a card can name and mark two next stages.
+Both must be done or skipped before the merge is next.
 
 ## Errors
 
